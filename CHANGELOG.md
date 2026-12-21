@@ -5,6 +5,7 @@ All notable changes to the USCIS Case Tracker will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- With "Show completed" off, cases completed in the last three months stay visible; only older completed cases are hidden. The completion date is the USCIS date of the first snapshot that reported the case closed
 - Receipt chips no longer change size on hover: Case / Status / Location and the move-or-delete button open in a floating toolbar under the chip, so the chips around it stay put. Clicking or tapping a chip keeps the toolbar open; Enter opens it from the keyboard and Escape closes it
 
 ## [1.2.0] - 2026-12-21

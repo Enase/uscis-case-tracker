@@ -30,7 +30,7 @@ A free, open-source, privacy-focused USCIS case tracking tool that runs entirely
 - Track multiple USCIS cases across several USCIS accounts (profiles)
 - One-click import of every case from your USCIS account page
 - Custom case titles, receipt dates, newest-first ordering
-- Completed cases hidden by default, one click to show them
+- Cases completed more than three months ago are hidden by default, one click to show them
 - Unified timeline across all cases, every item linked to its case card
 - Receipt number masking for sharing
 - Backup and restore all data as a file to move between browsers or devices
@@ -107,7 +107,7 @@ Hover a receipt chip to reveal its **Case**, **Status**, and **Location** button
 
 ### Case Cards, Titles and Completed Cases
 
-Cards are ordered newest receipt first. Click the pencil next to a receipt number to give the case a custom title, shown on the card, on its chip and on every timeline item. Completed cases (USCIS reports `closed: true`) are hidden by default; use **Show completed** in the stats bar to reveal them. Clicking a receipt number on the timeline jumps to its card.
+Cards are ordered newest receipt first. Click the pencil next to a receipt number to give the case a custom title, shown on the card, on its chip and on every timeline item. Completed cases (USCIS reports `closed: true`) stay visible for three months after they close, then are hidden by default; use **Show completed** in the stats bar to reveal them. Clicking a receipt number on the timeline jumps to its card.
 
 ### Backup and Restore
 

@@ -2440,7 +2440,7 @@ After opening a receipt's Case, Status or Location tab, you'll see a page with J
         </div>
       </div>
       <div class="quick-stats-actions">
-        <label class="toggle-completed" for="showCompletedToggle" title="Completed cases are hidden by default">
+        <label class="toggle-completed" for="showCompletedToggle" title="Cases completed more than three months ago are hidden unless this is on">
           <input type="checkbox" id="showCompletedToggle" onchange="setShowCompleted(this.checked)">
           <span>Show completed <span id="hiddenCompletedCount"></span></span>
         </label>
@@ -3215,7 +3215,8 @@ function deleteProfilePrompt() {
 }
 function refreshAll() { renderReceipts(); renderTimeline(); updateProgress(); renderStorageTotal(); }
 
-// ---- completed cases are hidden by default ----
+// ---- completed cases are hidden by default, except ones completed in the last three months ----
+const RECENT_COMPLETED_MONTHS = 3;
 function showCompleted() { return localStorage.getItem("showCompleted") === "1"; }
 function setShowCompleted(on) {
   localStorage.setItem("showCompleted", on ? "1" : "0");
@@ -3226,16 +3227,38 @@ function isCaseCompleted(caseData) {
   const latest = history.length ? history[history.length - 1].data : null;
   return !!latest && latest.closed === true;
 }
-// Cases to show in cards, timeline and export: all, or only in-progress ones
+// When the case was completed: the first snapshot of the current closed run, dated from the
+// USCIS payload like the timeline's "Case completed" item. null if not completed or no date.
+function caseCompletedAt(caseData) {
+  if (!isCaseCompleted(caseData)) return null;
+  const history = caseData.history;
+  let i = history.length - 1;
+  while (i > 0 && history[i - 1].data && history[i - 1].data.closed === true) i--;
+  const first = history[i];
+  const d = parseDateValue(first.data.updatedAtTimestamp) || parseDateValue(payloadDate(first.data)) || parseDateValue(first.at);
+  return d || null;
+}
+function recentCompletedCutoff() {
+  const d = new Date();
+  d.setMonth(d.getMonth() - RECENT_COMPLETED_MONTHS);
+  return d;
+}
+// Completed long enough ago to be hidden while "Show completed" is off (undated ones count as old)
+function isHiddenCompleted(caseData) {
+  if (!isCaseCompleted(caseData)) return false;
+  const at = caseCompletedAt(caseData);
+  return !at || at < recentCompletedCutoff();
+}
+// Cases to show in cards, timeline and export: all, or in-progress and recently completed ones
 function visibleCases() {
   const cases = loadCases();
   if (showCompleted()) return cases;
   const out = {};
-  Object.entries(cases).forEach(([r, c]) => { if (!isCaseCompleted(c)) out[r] = c; });
+  Object.entries(cases).forEach(([r, c]) => { if (!isHiddenCompleted(c)) out[r] = c; });
   return out;
 }
 function hiddenCompletedCount() {
-  return Object.values(loadCases()).filter(isCaseCompleted).length;
+  return Object.values(loadCases()).filter(isHiddenCompleted).length;
 }
 function renderCompletedToggle() {
   const toggle = document.getElementById("showCompletedToggle");
@@ -3291,7 +3314,7 @@ function setCaseTitle(receipt) {
 function focusCase(receipt) {
   if (!isValidReceipt(receipt)) return;
   const cases = loadCases();
-  if (cases[receipt] && isCaseCompleted(cases[receipt]) && !showCompleted()) setShowCompleted(true);
+  if (cases[receipt] && isHiddenCompleted(cases[receipt]) && !showCompleted()) setShowCompleted(true);
   const card = document.getElementById("case-" + receipt);
   if (!card) return;
   card.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -4974,8 +4997,8 @@ function renderTimeline(){
     const n = hiddenCompletedCount();
     timelineContainer.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-title">All ${n} case${n === 1 ? " is" : "s are"} completed</div>
-        <div class="empty-state-description">Completed cases are hidden. <button type="button" class="btn-compact" onclick="setShowCompleted(true)">Show completed cases</button></div>
+        <div class="empty-state-title">All ${n} case${n === 1 ? " was" : "s were"} completed more than three months ago</div>
+        <div class="empty-state-description">Older completed cases are hidden. <button type="button" class="btn-compact" onclick="setShowCompleted(true)">Show completed cases</button></div>
       </div>
     `;
     return;
