@@ -2,6 +2,17 @@
 
 All notable changes to the USCIS Case Tracker will be documented in this file.
 
+## [1.2.0] - 2026-12-21
+
+### Added
+- 🧹 The × on a receipt opens a dialog to move it, with all of its snapshots, to another profile (merging if that profile already has it) or delete it from this profile
+- ⚠️ Receipts also stored in another profile are marked "also in …", with a notice at the top of Step 1
+- ✉️ The bookmark sends the signed-in USCIS email when the account page shows one; a profile without an email can save it
+
+### Fixed
+- Account imports could write one account's cases into another profile. Each bundle is now matched to the profiles by its receipts (and email). If it does not clearly belong to the open profile, the tracker asks which profile to use, suggesting the one that already has those receipts or a new profile. This applies to the bookmark, pasted bundles and bundle files in Restore
+- Removing a receipt left its snapshots behind, so it stayed on the timeline and cards. Delete now removes the snapshots, and receipts that only have snapshots left get a chip so they can be cleaned up
+
 ## [1.1.0] - 2026-10-14
 
 ### Added

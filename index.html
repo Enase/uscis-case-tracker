@@ -1806,8 +1806,57 @@
     }
 
     /* Add case modal */
-    #profileModal .modal-content {
+    #profileModal .modal-content,
+    #importTargetModal .modal-content,
+    #receiptManageModal .modal-content {
       max-width: 28rem;
+    }
+
+    .modal-text {
+      margin: 0 0 var(--space-md);
+      font-size: 0.9375rem;
+      line-height: var(--line-height-relaxed);
+    }
+
+    .modal-text ul {
+      margin: var(--space-sm) 0 0;
+      padding-left: var(--space-lg);
+    }
+
+    .modal-warning {
+      padding: var(--space-sm) var(--space-md);
+      border: 1px solid var(--error-border);
+      border-radius: var(--radius-lg);
+      background: var(--error-light);
+      color: var(--error);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      font-size: 0.875rem;
+    }
+
+    .form-actions .danger {
+      border-color: var(--error-border);
+      color: var(--error);
+    }
+
+    /* Receipt that is also stored under another profile */
+    .chip.chip-dup {
+      border-color: var(--error-border);
+    }
+
+    .chip-dup-badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--error);
+    }
+
+    .dup-notice {
+      margin-bottom: var(--space-md);
+      font-size: 0.875rem;
     }
 
     #addCaseModal .modal-content {
@@ -2475,6 +2524,69 @@ After opening a receipt's Case, Status or Location tab, you'll see a page with J
   </div>
 </div>
 
+<div id="importTargetModal" class="modal" role="dialog" aria-labelledby="import-target-title" aria-modal="true">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="import-target-title">Which account are these cases from?</h3>
+      <button class="modal-close" onclick="closeImportTargetModal(null)" aria-label="Close modal">
+        <svg class="icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <form class="add-case-form" onsubmit="confirmImportTargetModal(); return false;" novalidate>
+        <div class="modal-text modal-warning" id="importTargetReason"></div>
+        <div class="modal-text" id="importTargetDetails"></div>
+        <div class="input-group">
+          <label for="importTargetSelect">Import into</label>
+          <select id="importTargetSelect" onchange="syncImportTargetModal()"></select>
+        </div>
+        <div class="input-group" id="importTargetNewRow" style="display: none;">
+          <label for="importTargetNewName">New profile title</label>
+          <input id="importTargetNewName" type="text" maxlength="40" placeholder='e.g. "Spouse"' autocomplete="off">
+        </div>
+        <label class="checkbox-row" id="importTargetEmailRow" style="display: none;">
+          <input type="checkbox" id="importTargetRememberEmail" checked>
+          <span>Save <strong id="importTargetEmail"></strong> as this profile's USCIS login email</span>
+        </label>
+        <div class="form-actions">
+          <button type="button" onclick="closeImportTargetModal(null)">Cancel</button>
+          <button type="submit" class="primary">Import</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div id="receiptManageModal" class="modal" role="dialog" aria-labelledby="receipt-manage-title" aria-modal="true">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="receipt-manage-title">Receipt</h3>
+      <button class="modal-close" onclick="closeReceiptManageModal()" aria-label="Close modal">
+        <svg class="icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="add-case-form">
+        <div class="modal-text" id="receiptManageInfo"></div>
+        <div class="input-group" id="receiptMoveRow">
+          <label for="receiptMoveSelect">Move to another profile</label>
+          <select id="receiptMoveSelect"></select>
+          <span class="hint">Moves the receipt and all of its snapshots. If the other profile already has it, the snapshots are merged.</span>
+        </div>
+        <div class="form-actions">
+          <button type="button" onclick="closeReceiptManageModal()">Cancel</button>
+          <button type="button" class="danger" onclick="deleteManagedReceipt()">Delete from this profile</button>
+          <button type="button" class="primary" id="receiptMoveBtn" onclick="moveManagedReceipt()">Move</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="addCaseModal" class="modal" role="dialog" aria-labelledby="add-case-title" aria-modal="true">
   <div class="modal-content">
     <div class="modal-header">
@@ -2769,6 +2881,230 @@ function findProfileForReceipt(receipt) {
   }
   return null;
 }
+// Receipts a profile holds: in its list, or only as saved snapshots
+function profileReceiptSet(pid) {
+  return new Set([...loadReceiptsFor(pid), ...Object.keys(loadCasesFor(pid))]);
+}
+// Other profiles that also hold this receipt (leftovers from importing into the wrong profile)
+function otherOwners(receipt, pid = activeProfileId()) {
+  return loadProfiles().filter(p => p.id !== pid && profileReceiptSet(p.id).has(receipt));
+}
+
+// Merge two stored records of the same receipt: histories are combined, de-duplicated and kept in order
+function mergeCaseRecords(target, incoming) {
+  if (!target) return incoming;
+  if (!incoming) return target;
+  const out = Object.assign({}, target);
+  if (!out.formType && incoming.formType) out.formType = incoming.formType;
+  if (!out.title && incoming.title) out.title = incoming.title;
+  // Like an import, keep a snapshot only when it differs from the one before it
+  Object.entries(HISTORY_KEY).forEach(([kind, hk]) => {
+    const all = [...(Array.isArray(target[hk]) ? target[hk] : []), ...(Array.isArray(incoming[hk]) ? incoming[hk] : [])]
+      .sort((a, b) => new Date(a.at) - new Date(b.at));
+    out[hk] = all.filter((e, i, arr) => {
+      if (i === 0) return true;
+      const prev = arr[i - 1].data;
+      return kind === "case" ? hasJsonChanged(prev, e.data) : JSON.stringify(stripVolatile(prev)) !== JSON.stringify(stripVolatile(e.data));
+    });
+  });
+  return out;
+}
+// Remove a receipt and every snapshot of it from one profile
+function removeReceiptFrom(pid, receipt) {
+  saveReceiptsFor(pid, loadReceiptsFor(pid).filter(x => x !== receipt));
+  const cases = loadCasesFor(pid);
+  if (cases[receipt]) { delete cases[receipt]; saveCasesFor(pid, cases); }
+}
+// Move a receipt with its snapshots from one profile to another
+function moveReceipt(fromPid, toPid, receipt) {
+  if (fromPid === toPid) return;
+  const record = loadCasesFor(fromPid)[receipt];
+  const toReceipts = loadReceiptsFor(toPid);
+  if (!toReceipts.includes(receipt)) { toReceipts.push(receipt); saveReceiptsFor(toPid, toReceipts); }
+  if (record) {
+    const toCases = loadCasesFor(toPid);
+    toCases[receipt] = mergeCaseRecords(toCases[receipt], record);
+    saveCasesFor(toPid, toCases);
+  }
+  removeReceiptFrom(fromPid, receipt);
+}
+
+// ---- which profile does an account bundle belong to? ----
+// A bundle lists every receipt on the signed-in USCIS account (and, from newer bookmarks, the
+// account's email), so it can be matched against what each profile already holds. Returns
+// { pid, safe, reason, matches, receipts, email }; safe means "import into pid without asking".
+function suggestImportTarget(bundle) {
+  const profiles = loadProfiles();
+  const active = activeProfile();
+  const receipts = Array.from(new Set(bundle.cases.map(e => String((e && e.receiptNumber) || "").toUpperCase()).filter(isValidReceipt)));
+  const rawEmail = typeof bundle.accountEmail === "string" ? bundle.accountEmail.trim().toLowerCase() : "";
+  const email = isValidEmail(rawEmail) ? rawEmail : "";
+  const matches = profiles.map(p => {
+    const held = profileReceiptSet(p.id);
+    return { profile: p, count: receipts.filter(r => held.has(r)).length, size: held.size };
+  });
+  const activeMatch = matches.find(m => m.profile.id === (active && active.id)) || { count: 0, size: 0 };
+  const others = matches.filter(m => m.profile.id !== (active && active.id) && m.count > 0).sort((a, b) => b.count - a.count);
+  const base = { matches, receipts, email };
+
+  if (email) {
+    const byEmail = profiles.find(p => p.email === email);
+    if (byEmail) {
+      if (byEmail.id === active.id) return { ...base, pid: active.id, safe: true };
+      return { ...base, pid: byEmail.id, safe: false,
+        reason: `You are signed in to USCIS as ${email}, which is the profile "${byEmail.name}", but "${active.name}" is open in the tracker.` };
+    }
+    if (active.email) {
+      return { ...base, pid: others.length ? others[0].profile.id : "__new", safe: false,
+        reason: `You are signed in to USCIS as ${email}, but the open profile "${active.name}" belongs to ${active.email}.` };
+    }
+  }
+  if (activeMatch.count > 0 && others.length === 0) return { ...base, pid: active.id, safe: true };
+  if (activeMatch.count === 0 && others.length === 0) {
+    if (activeMatch.size === 0) return { ...base, pid: active.id, safe: true };
+    return { ...base, pid: "__new", safe: false,
+      reason: `None of these ${receipts.length} receipt(s) are in the open profile "${active.name}". This looks like a different USCIS account.` };
+  }
+  if (activeMatch.count === 0) {
+    return { ...base, pid: others[0].profile.id, safe: false,
+      reason: `These receipts are already in "${others[0].profile.name}", not in the open profile "${active.name}". The wrong USCIS account may be signed in.` };
+  }
+  return { ...base, pid: activeMatch.count >= others[0].count ? active.id : others[0].profile.id, safe: false,
+    reason: `These receipts are split between several profiles. Pick the profile for the USCIS account you are signed in to.` };
+}
+
+let importTargetResolve = null;
+let importTargetSuggestion = null;
+function openImportTargetModal(s) {
+  importTargetSuggestion = s;
+  document.getElementById("importTargetReason").textContent = s.reason || "";
+  const details = document.getElementById("importTargetDetails");
+  const lines = s.matches.filter(m => m.count > 0).map(m => `<li>${escapeHtml(m.profile.name)}: ${m.count} of ${s.receipts.length} already there</li>`);
+  details.innerHTML = `The bundle has ${s.receipts.length} receipt(s)${s.email ? ` from <strong>${escapeHtml(s.email)}</strong>` : ""}.` +
+    (lines.length ? `<ul>${lines.join("")}</ul>` : " None of them are in any profile yet.");
+  const select = document.getElementById("importTargetSelect");
+  select.innerHTML = "";
+  loadProfiles().forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = (p.email ? `${p.name} (${p.email})` : p.name) + (p.id === activeProfileId() ? " (open now)" : "");
+    select.appendChild(opt);
+  });
+  const opt = document.createElement("option");
+  opt.value = "__new";
+  opt.textContent = "New profile\u2026";
+  select.appendChild(opt);
+  select.value = s.pid;
+  document.getElementById("importTargetNewName").value = "";
+  document.getElementById("importTargetEmail").textContent = s.email;
+  document.getElementById("importTargetRememberEmail").checked = true;
+  syncImportTargetModal();
+  document.getElementById("importTargetModal").style.display = "block";
+  document.body.style.overflow = "hidden";
+  return new Promise(resolve => { importTargetResolve = resolve; });
+}
+function syncImportTargetModal() {
+  const v = document.getElementById("importTargetSelect").value;
+  document.getElementById("importTargetNewRow").style.display = v === "__new" ? "" : "none";
+  const p = loadProfiles().find(x => x.id === v);
+  const s = importTargetSuggestion;
+  // Offer to remember the email only for a profile that has none yet
+  document.getElementById("importTargetEmailRow").style.display = s && s.email && (v === "__new" || (p && !p.email)) ? "" : "none";
+}
+function closeImportTargetModal(pid) {
+  document.getElementById("importTargetModal").style.display = "none";
+  document.body.style.overflow = "";
+  const resolve = importTargetResolve;
+  importTargetResolve = null;
+  if (resolve) resolve(pid);
+}
+function confirmImportTargetModal() {
+  const s = importTargetSuggestion;
+  let pid = document.getElementById("importTargetSelect").value;
+  if (pid === "__new") {
+    const nameEl = document.getElementById("importTargetNewName");
+    const name = nameEl.value.trim().slice(0, 40);
+    if (!name) { nameEl.setCustomValidity("Enter a title for the new profile"); nameEl.reportValidity(); nameEl.setCustomValidity(""); return; }
+    pid = createProfile(name);
+  }
+  const p = loadProfiles().find(x => x.id === pid);
+  if (s && s.email && p && !p.email && document.getElementById("importTargetRememberEmail").checked) setProfileEmail(pid, s.email);
+  closeImportTargetModal(pid);
+}
+document.getElementById("importTargetModal").onclick = (e) => { if (e.target === e.currentTarget) closeImportTargetModal(null); };
+
+// Profile id to import a bundle into, asking when the bundle does not clearly belong to the open profile. null = cancelled.
+async function resolveImportTarget(bundle) {
+  const s = suggestImportTarget(bundle);
+  if (s.safe) {
+    const p = activeProfile();
+    if (s.email && p && !p.email) setProfileEmail(p.id, s.email);
+    return s.pid;
+  }
+  return openImportTargetModal(s);
+}
+// Import a bundle into the right profile and show that profile. Returns the import result, or null if cancelled.
+async function importBundleChecked(bundle) {
+  const pid = await resolveImportTarget(bundle);
+  if (!pid) return null;
+  if (pid !== activeProfileId()) localStorage.setItem("activeProfileId", pid);
+  renderProfileBar();
+  const result = importBundle(bundle, pid);
+  result.profileName = (loadProfiles().find(p => p.id === pid) || {}).name || "";
+  return result;
+}
+
+// ---- receipt dialog: move to another profile or delete ----
+let managedReceipt = null;
+function openReceiptManageModal(receipt) {
+  managedReceipt = receipt;
+  const active = activeProfile();
+  const cases = loadCases();
+  const rec = cases[receipt];
+  const snaps = rec ? Object.values(HISTORY_KEY).reduce((n, hk) => n + (Array.isArray(rec[hk]) ? rec[hk].length : 0), 0) : 0;
+  const owners = otherOwners(receipt);
+  document.getElementById("receipt-manage-title").textContent = rec && rec.title ? `${receipt} \u00b7 ${rec.title}` : receipt;
+  document.getElementById("receiptManageInfo").innerHTML =
+    `In profile <strong>${escapeHtml(active ? active.name : "")}</strong> with ${snaps} saved snapshot(s).` +
+    (owners.length ? `<div class="modal-warning" style="margin-top: var(--space-sm);">Also stored in: ${owners.map(p => `<strong>${escapeHtml(p.name)}</strong>`).join(", ")}. A receipt usually belongs to one USCIS account, so one of these copies is probably from a wrong import.</div>` : "");
+  const others = loadProfiles().filter(p => p.id !== activeProfileId());
+  const select = document.getElementById("receiptMoveSelect");
+  select.innerHTML = "";
+  others.forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.email ? `${p.name} (${p.email})` : p.name;
+    select.appendChild(opt);
+  });
+  if (owners.length) select.value = owners[0].id;
+  document.getElementById("receiptMoveRow").style.display = others.length ? "" : "none";
+  document.getElementById("receiptMoveBtn").style.display = others.length ? "" : "none";
+  document.getElementById("receiptManageModal").style.display = "block";
+  document.body.style.overflow = "hidden";
+}
+function closeReceiptManageModal() {
+  document.getElementById("receiptManageModal").style.display = "none";
+  document.body.style.overflow = "";
+  managedReceipt = null;
+}
+function deleteManagedReceipt() {
+  const r = managedReceipt;
+  if (!r) return;
+  const p = activeProfile();
+  if (!confirm(`Delete ${r} and all of its snapshots from "${p ? p.name : "this profile"}"? Other profiles are not affected. This cannot be undone.`)) return;
+  removeReceiptFrom(activeProfileId(), r);
+  closeReceiptManageModal();
+  refreshAll();
+}
+function moveManagedReceipt() {
+  const r = managedReceipt;
+  const to = document.getElementById("receiptMoveSelect").value;
+  if (!r || !to) return;
+  moveReceipt(activeProfileId(), to, r);
+  closeReceiptManageModal();
+  refreshAll();
+}
+document.getElementById("receiptManageModal").onclick = (e) => { if (e.target === e.currentTarget) closeReceiptManageModal(); };
 
 // ---- profile bar UI ----
 function renderProfileBar() {
@@ -2910,7 +3246,9 @@ function caseCreatedAt(c) {
 }
 function sortedReceipts() {
   const cases = loadCases();
-  return loadReceipts().slice().sort((a, b) => caseCreatedAt(cases[b]) - caseCreatedAt(cases[a]));
+  // Receipts with snapshots but no list entry still show on the timeline, so list them too
+  const all = Array.from(new Set([...loadReceipts(), ...Object.keys(cases)]));
+  return all.sort((a, b) => caseCreatedAt(cases[b]) - caseCreatedAt(cases[a]));
 }
 
 // Custom per-case title (stored on the case record of the active profile)
@@ -3077,6 +3415,9 @@ function renderReceipts() {
   collapsedCont.innerHTML = "";
 
   const titles = caseTitles();
+  const receipts = sortedReceipts();
+  const dupOwners = {};
+  receipts.forEach(r => { const o = otherOwners(r); if (o.length) dupOwners[r] = o; });
   // One chip design for both the expanded list and the collapsed header. The endpoint buttons
   // and the remove button appear on hover / keyboard focus (always on touch screens).
   const buildChip = (r) => {
@@ -3094,6 +3435,15 @@ function renderReceipts() {
       t.className = "case-title";
       t.textContent = titles[r];
       chip.appendChild(t);
+    }
+    if (dupOwners[r]) {
+      chip.classList.add("chip-dup");
+      const b = document.createElement("span");
+      b.className = "chip-dup-badge";
+      const names = dupOwners[r].map(p => p.name).join(", ");
+      b.textContent = `also in ${names}`;
+      b.title = `${r} is also stored in ${names}. Click \u00d7 to move or delete this copy.`;
+      chip.appendChild(b);
     }
 
     const actions = document.createElement("span");
@@ -3113,8 +3463,8 @@ function renderReceipts() {
     const deleteBtn = document.createElement("button");
     deleteBtn.type = "button";
     deleteBtn.className = "chip-delete";
-    deleteBtn.setAttribute("aria-label", `Remove receipt ${r}`);
-    deleteBtn.title = "Remove receipt";
+    deleteBtn.setAttribute("aria-label", `Move or delete receipt ${r}`);
+    deleteBtn.title = "Move or delete";
     deleteBtn.innerHTML = `
       <svg class="icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
         <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
@@ -3122,20 +3472,31 @@ function renderReceipts() {
     `;
     deleteBtn.onclick = (e) => {
       e.stopPropagation();
-      if (!confirm(`Remove receipt ${r} from this profile? Its saved snapshots are kept until you clear data.`)) return;
-      saveReceipts(loadReceipts().filter(x => x !== r));
-      renderReceipts();
-      updateProgress();
+      e.currentTarget.blur();
+      openReceiptManageModal(r);
     };
     actions.appendChild(deleteBtn);
     chip.appendChild(actions);
     return chip;
   };
 
-  sortedReceipts().forEach(r => {
+  receipts.forEach(r => {
     cont.appendChild(buildChip(r));
     collapsedCont.appendChild(buildChip(r));
   });
+
+  const dupCount = Object.keys(dupOwners).length;
+  let notice = document.getElementById("dupNotice");
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.id = "dupNotice";
+    notice.className = "modal-warning dup-notice";
+    cont.parentNode.insertBefore(notice, cont);
+  }
+  notice.textContent = dupCount
+    ? `${dupCount} receipt(s) in this profile are also stored in another profile, probably from an import while the wrong USCIS account was signed in. Hover a receipt marked "also in" and click \u00d7 to move it to the right profile or delete it here.`
+    : "";
+  notice.style.display = dupCount ? "" : "none";
 
   updateProgress();
 }
@@ -3831,7 +4192,7 @@ function importBundle(bundle, pid = activeProfileId()) {
 }
 function describeImport(result) {
   const c = result.counts;
-  let msg = `Imported ${c.receipts} case(s): ${c.saved} new snapshot(s), ${c.unchanged} unchanged`;
+  let msg = `Imported ${c.receipts} case(s)${result.profileName ? ` into "${result.profileName}"` : ""}: ${c.saved} new snapshot(s), ${c.unchanged} unchanged`;
   if (c.error) msg += `, ${c.error} skipped:\n` + result.errors.slice(0, 6).join("\n");
   return msg;
 }
@@ -3854,9 +4215,11 @@ document.getElementById("saveJsonBtn").onclick = () => {
   }
 
   if (isTrackerBundle(payload)) {
-    const result = importBundle(payload);
-    document.getElementById("jsonText").value = "";
-    alert(describeImport(result));
+    importBundleChecked(payload).then(result => {
+      if (!result) return;
+      document.getElementById("jsonText").value = "";
+      alert(describeImport(result));
+    });
     return;
   }
 
@@ -4024,19 +4387,19 @@ async function restoreBackupFromFile(input) {
   const unknown = parsed.filter(x => !isBackup(x.json) && !isTrackerBundle(x.json));
 
   if (bundles.length) {
-    const ids = new Set(loadProfiles().map(p => p.id));
-    const lines = bundles.map(b => {
-      const pid = ids.has(b.json.profileId) ? b.json.profileId : activeProfileId();
-      const name = (loadProfiles().find(p => p.id === pid) || {}).name || pid;
-      const r = importBundle(b.json, pid);
-      return { file: b.name, account: name, cases: r.counts.receipts, saved: r.counts.saved, unchanged: r.counts.unchanged, skipped: r.counts.error };
-    });
+    // Each file is checked against the profiles like a bookmark import; unclear files ask first
+    const lines = [];
+    for (const b of bundles) {
+      const r = await importBundleChecked(b.json);
+      if (!r) { lines.push({ file: b.name, cancelled: true }); continue; }
+      lines.push({ file: b.name, account: r.profileName, cases: r.counts.receipts, saved: r.counts.saved, unchanged: r.counts.unchanged, skipped: r.counts.error });
+    }
     window.__lastBundleImport = lines;
     renderProfileBar();
     refreshAll();
     const status = document.getElementById("restoreStatus");
     if (status) {
-      status.textContent = "Imported " + lines.map(l => `${l.account}: ${l.saved} new, ${l.unchanged} unchanged`).join(" · ");
+      status.textContent = "Imported " + lines.map(l => l.cancelled ? `${l.file}: cancelled` : `${l.account}: ${l.saved} new, ${l.unchanged} unchanged`).join(" · ");
       status.style.display = "block";
     }
   }
@@ -4084,7 +4447,8 @@ if(!rs.length){alert("No receipt numbers found on this page. Open your My Accoun
 var get=async function(p){try{var r=await fetch(U+p,{credentials:"include",headers:{Accept:"application/json"}});var t=await r.text();try{return JSON.parse(t)}catch(e){return{error:"HTTP "+r.status+" non-JSON"}}}catch(e){return{error:String(e)}}};
 var cases=[];
 for(var i=0;i<rs.length;i++){var r=rs[i];cases.push({receiptNumber:r,case:await get("/account/case-service/api/cases/"+r),status:await get("/account/case-service/api/case_status/"+r),location:await get("/secure-messaging/api/case-service/receipt_info/"+r)})}
-var bundle={uscisTrackerBundle:1,exportedAt:new Date().toISOString(),cases:cases},json=JSON.stringify(bundle);
+var em=Array.from(new Set(((document.body&&document.body.innerText)||"").match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g)||[])).map(function(x){return x.toLowerCase()}).filter(function(x){return!/@([a-z0-9-]+\\.)*(uscis|dhs)\\.gov$/.test(x)});
+var bundle={uscisTrackerBundle:1,exportedAt:new Date().toISOString(),cases:cases},json;if(em.length===1)bundle.accountEmail=em[0];json=JSON.stringify(bundle);
 if(w){var t0=Date.now();while(!ready&&Date.now()-t0<15000)await new Promise(function(x){setTimeout(x,200)});if(ready){w.postMessage({type:"uscis-tracker-import",bundle:bundle},O);w.focus();return}}
 try{await navigator.clipboard.writeText(json);alert("Copied "+cases.length+" case(s) to the clipboard. Paste into the tracker's Step 2 box and click Save Snapshot.")}catch(e){prompt("Copy this JSON and paste it into the tracker:",json)}
 })();`;
@@ -4120,16 +4484,24 @@ function openUscisAccount() {
 
 // Receiving side: accept a bundle from the USCIS tab that opened us.
 let importPingTimer = null;
-function handleImportMessage(event) {
+let importInProgress = false;
+async function handleImportMessage(event) {
   if (event.origin !== USCIS_ORIGIN) return;
   const msg = event.data;
   if (!msg || msg.type !== "uscis-tracker-import" || !isTrackerBundle(msg.bundle)) return;
   if (importPingTimer) { clearInterval(importPingTimer); importPingTimer = null; }
-  const result = importBundle(msg.bundle);
-  const status = document.getElementById("importStatus");
-  if (status) { status.textContent = describeImport(result).replace(/\n/g, " "); status.style.display = "block"; }
-  if (location.hash === "#import") history.replaceState(null, "", location.pathname + location.search);
-  alert(describeImport(result));
+  if (importInProgress) return;
+  importInProgress = true;
+  try {
+    if (location.hash === "#import") history.replaceState(null, "", location.pathname + location.search);
+    const result = await importBundleChecked(msg.bundle);
+    const status = document.getElementById("importStatus");
+    const text = result ? describeImport(result) : "Import cancelled. Nothing was saved.";
+    if (status) { status.textContent = text.replace(/\n/g, " "); status.style.display = "block"; }
+    if (result) alert(text);
+  } finally {
+    importInProgress = false;
+  }
 }
 function startImportHandshake() {
   if (location.hash !== "#import" || !window.opener) return;
