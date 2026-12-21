@@ -629,7 +629,7 @@
       background: white;
       border: 1.5px solid var(--border);
       border-radius: var(--radius-full);
-      padding: var(--space-sm) var(--space-lg) var(--space-sm) var(--space-md);
+      padding: var(--space-sm) var(--space-md);
       font-size: 0.875rem;
       font-weight: 600;
       color: var(--text);
@@ -642,7 +642,6 @@
     .chip:hover {
       border-color: var(--accent);
       box-shadow: var(--shadow-sm);
-      transform: translateY(-1px);
     }
 
     .chip-delete {
@@ -1587,31 +1586,52 @@
       margin-left: var(--space-xs);
     }
 
-    /* Chip actions (Case / Status / Location / remove) appear on hover or focus */
-    .chip-actions {
+    /* Floating toolbar for a receipt chip (Case / Status / Location / move or delete) */
+    .chip-toolbar {
+      position: absolute;
+      z-index: 900;
       display: inline-flex;
       align-items: center;
       gap: var(--space-xs);
-      max-width: 0;
+      padding: var(--space-xs);
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-full);
+      box-shadow: var(--shadow-md, 0 4px 12px rgb(0 0 0 / 0.12));
       opacity: 0;
-      overflow: hidden;
-      transition: max-width var(--transition-normal), opacity var(--transition-normal);
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity var(--transition-fast), visibility var(--transition-fast);
     }
 
-    .chip:hover .chip-actions,
-    .chip:focus-visible .chip-actions,
-    .chip:has(:focus-visible) .chip-actions {
-      max-width: 20rem;
+    .chip-toolbar.open {
       opacity: 1;
-      overflow: visible;
+      visibility: visible;
+      pointer-events: auto;
     }
 
-    @media (hover: none) {
-      .chip-actions {
-        max-width: 20rem;
-        opacity: 1;
-        overflow: visible;
-      }
+    /* Invisible bridge over the gap so moving the pointer from chip to toolbar keeps it open */
+    .chip-toolbar::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -8px;
+      height: 8px;
+    }
+
+    .chip-toolbar.above::before {
+      top: auto;
+      bottom: -8px;
+    }
+
+    .chip {
+      cursor: pointer;
+    }
+
+    .chip.chip-active {
+      border-color: var(--accent);
+      box-shadow: var(--shadow-sm);
     }
 
     .chip:focus {
@@ -2073,7 +2093,7 @@
 
       .chip {
         font-size: 0.8125rem;
-        padding: var(--space-xs) var(--space-md) var(--space-xs) var(--space-sm);
+        padding: var(--space-xs) var(--space-sm);
       }
 
       .tdate {
@@ -3406,8 +3426,121 @@ function updateQuickStats(cases) {
   if (storageEl) storageEl.textContent = formatBytes(storageBytesFor(activeProfileId()));
 }
 
+// ---- floating toolbar for receipt chips ----
+// One toolbar for all chips, attached to <body> so the card's overflow does not clip it.
+// It opens under the hovered / focused / tapped chip (above it when there is no room below).
+const chipToolbar = { el: null, chip: null, receipt: null, hideTimer: null, pinned: false };
+function ensureChipToolbar() {
+  if (chipToolbar.el) return chipToolbar.el;
+  const el = document.createElement("div");
+  el.className = "chip-toolbar";
+  el.setAttribute("role", "toolbar");
+  el.addEventListener("mouseenter", () => clearTimeout(chipToolbar.hideTimer));
+  // Keep focus where it is on mouse down, so the chip's blur does not close the toolbar before the click lands (Safari)
+  el.addEventListener("mousedown", (e) => e.preventDefault());
+  el.addEventListener("mouseleave", () => { if (!chipToolbar.pinned) scheduleHideChipToolbar(); });
+  el.addEventListener("focusout", (e) => { if (!el.contains(e.relatedTarget) && e.relatedTarget !== chipToolbar.chip) hideChipToolbar(); });
+  el.addEventListener("keydown", (e) => {
+    const buttons = Array.from(el.querySelectorAll("button"));
+    const i = buttons.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); const chip = chipToolbar.chip; hideChipToolbar(); if (chip) chip.focus(); }
+    else if (e.key === "ArrowRight" && i >= 0) { e.preventDefault(); buttons[(i + 1) % buttons.length].focus(); }
+    else if (e.key === "ArrowLeft" && i >= 0) { e.preventDefault(); buttons[(i - 1 + buttons.length) % buttons.length].focus(); }
+  });
+  document.body.appendChild(el);
+  chipToolbar.el = el;
+  return el;
+}
+function buildChipToolbarButtons(r) {
+  const el = ensureChipToolbar();
+  el.innerHTML = "";
+  el.setAttribute("aria-label", `Actions for ${r}`);
+  Object.entries(ENDPOINTS).forEach(([kind, ep]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "quick-link quick-link-sm";
+    b.textContent = ep.label;
+    b.setAttribute("aria-label", `Open ${ep.label} API tab for ${r}`);
+    b.onclick = (e) => { e.stopPropagation(); hideChipToolbar(); openSingleApiTab(r, kind); };
+    el.appendChild(b);
+  });
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "chip-delete";
+  del.setAttribute("aria-label", `Move or delete receipt ${r}`);
+  del.title = "Move or delete";
+  del.innerHTML = `
+    <svg class="icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
+    </svg>
+  `;
+  del.onclick = (e) => { e.stopPropagation(); hideChipToolbar(); openReceiptManageModal(r); };
+  el.appendChild(del);
+}
+function positionChipToolbar() {
+  const { el, chip } = chipToolbar;
+  if (!el || !chip || !chip.isConnected) return;
+  const rect = chip.getBoundingClientRect();
+  const gap = 6;
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const below = rect.bottom + gap + h <= window.innerHeight || rect.top - gap - h < 0;
+  const top = below ? rect.bottom + gap : rect.top - gap - h;
+  const left = Math.max(8, Math.min(rect.left, document.documentElement.clientWidth - w - 8));
+  el.classList.toggle("above", !below);
+  el.style.top = `${top + window.scrollY}px`;
+  el.style.left = `${left + window.scrollX}px`;
+}
+function showChipToolbar(chip, r, pinned = false) {
+  clearTimeout(chipToolbar.hideTimer);
+  const el = ensureChipToolbar();
+  if (chipToolbar.chip !== chip || chipToolbar.receipt !== r) {
+    if (chipToolbar.chip) chipToolbar.chip.classList.remove("chip-active");
+    chipToolbar.chip = chip;
+    chipToolbar.receipt = r;
+    buildChipToolbarButtons(r);
+  }
+  chipToolbar.pinned = chipToolbar.pinned || pinned;
+  chip.classList.add("chip-active");
+  chip.setAttribute("aria-expanded", "true");
+  el.classList.add("open");
+  positionChipToolbar();
+}
+function hideChipToolbar() {
+  clearTimeout(chipToolbar.hideTimer);
+  if (chipToolbar.el) chipToolbar.el.classList.remove("open");
+  if (chipToolbar.chip) { chipToolbar.chip.classList.remove("chip-active"); chipToolbar.chip.setAttribute("aria-expanded", "false"); }
+  chipToolbar.chip = null;
+  chipToolbar.receipt = null;
+  chipToolbar.pinned = false;
+}
+function scheduleHideChipToolbar() {
+  clearTimeout(chipToolbar.hideTimer);
+  chipToolbar.hideTimer = setTimeout(hideChipToolbar, 200);
+}
+function attachChipToolbar(chip, r) {
+  chip.setAttribute("aria-expanded", "false");
+  chip.addEventListener("mouseenter", () => showChipToolbar(chip, r));
+  chip.addEventListener("mouseleave", () => { if (!chipToolbar.pinned) scheduleHideChipToolbar(); });
+  chip.addEventListener("focus", () => showChipToolbar(chip, r));
+  chip.addEventListener("blur", (e) => { if (!(chipToolbar.el && chipToolbar.el.contains(e.relatedTarget))) hideChipToolbar(); });
+  // Tap / click keeps it open (touch screens have no hover)
+  chip.addEventListener("click", (e) => { e.stopPropagation(); showChipToolbar(chip, r, true); });
+  chip.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+      e.preventDefault();
+      showChipToolbar(chip, r, true);
+      const first = chipToolbar.el.querySelector("button");
+      if (first) first.focus();
+    } else if (e.key === "Escape") hideChipToolbar();
+  });
+}
+document.addEventListener("click", (e) => { if (chipToolbar.el && !chipToolbar.el.contains(e.target)) hideChipToolbar(); });
+window.addEventListener("resize", hideChipToolbar);
+window.addEventListener("scroll", positionChipToolbar, { passive: true });
+
 // render receipts
 function renderReceipts() {
+  hideChipToolbar();
   const cont = document.getElementById("receiptChips");
   const collapsedCont = document.getElementById("receiptChipsCollapsed");
 
@@ -3418,13 +3551,16 @@ function renderReceipts() {
   const receipts = sortedReceipts();
   const dupOwners = {};
   receipts.forEach(r => { const o = otherOwners(r); if (o.length) dupOwners[r] = o; });
-  // One chip design for both the expanded list and the collapsed header. The endpoint buttons
-  // and the remove button appear on hover / keyboard focus (always on touch screens).
+  // One chip design for both the expanded list and the collapsed header. The Case / Status /
+  // Location / move-or-delete buttons live in one floating toolbar (see chipToolbar), so
+  // hovering a chip never changes its size or moves the chips around it.
   const buildChip = (r) => {
     const chip = document.createElement("div");
     chip.className = "chip";
     chip.setAttribute("role", "listitem");
     chip.tabIndex = 0;
+    chip.dataset.receipt = r;
+    chip.setAttribute("aria-label", `${r}${titles[r] ? " " + titles[r] : ""}. Press Enter for actions.`);
 
     const text = document.createElement("span");
     text.className = "chip-name";
@@ -3445,38 +3581,7 @@ function renderReceipts() {
       b.title = `${r} is also stored in ${names}. Click \u00d7 to move or delete this copy.`;
       chip.appendChild(b);
     }
-
-    const actions = document.createElement("span");
-    actions.className = "chip-actions";
-    actions.setAttribute("role", "group");
-    actions.setAttribute("aria-label", `Actions for ${r}`);
-    Object.entries(ENDPOINTS).forEach(([kind, ep]) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "quick-link quick-link-sm";
-      b.textContent = ep.label;
-      b.setAttribute("aria-label", `Open ${ep.label} API tab for ${r}`);
-      b.onclick = (e) => { e.stopPropagation(); e.currentTarget.blur(); openSingleApiTab(r, kind); };
-      actions.appendChild(b);
-    });
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.className = "chip-delete";
-    deleteBtn.setAttribute("aria-label", `Move or delete receipt ${r}`);
-    deleteBtn.title = "Move or delete";
-    deleteBtn.innerHTML = `
-      <svg class="icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
-      </svg>
-    `;
-    deleteBtn.onclick = (e) => {
-      e.stopPropagation();
-      e.currentTarget.blur();
-      openReceiptManageModal(r);
-    };
-    actions.appendChild(deleteBtn);
-    chip.appendChild(actions);
+    attachChipToolbar(chip, r);
     return chip;
   };
 
